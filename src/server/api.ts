@@ -2,12 +2,15 @@ import { timingSafeEqual } from 'crypto';
 import { createServer, IncomingMessage, ServerResponse } from 'http';
 import type { CrontabStore } from './crontab-store';
 import type { SchedulerStatus } from './scheduler';
+import type { Asset } from './static-assets';
 
 export interface ApiOptions {
   user: string;
   password: string;
   store: CrontabStore;
   status: () => SchedulerStatus;
+  /** The built UI, keyed by request path. */
+  assets?: Map<string, Asset>;
 }
 
 interface Reply {
@@ -17,6 +20,12 @@ interface Reply {
 }
 
 const MAX_BODY_BYTES = 1_000_000;
+const SECURITY_HEADERS = {
+  'Content-Security-Policy':
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Cache-Control': 'no-store',
+};
 const SAVE_STATUS = { saved: 200, conflict: 409, invalid: 422 };
 
 const failure = (status: number, error: string): Reply => ({
@@ -92,7 +101,7 @@ const save = async (
 
 const route = async (
   request: IncomingMessage,
-  { user, password, store, status }: ApiOptions
+  { user, password, store, status, assets }: ApiOptions
 ): Promise<Reply> => {
   const endpoint = `${request.method} ${request.url}`;
   // Open for container health checks; it reveals nothing but up or down.
@@ -108,17 +117,27 @@ const route = async (
   if (endpoint === 'GET /api/crontab')
     return { status: 200, body: await store.read() };
   if (endpoint === 'PUT /api/crontab') return save(request, store);
-  if (endpoint === 'GET /api/scheduler') return { status: 200, body: status() };
-  return failure(404, 'Not found');
+  if (endpoint === 'GET /api/scheduler') {
+    // Schedules run in the container's time zone, not the browser's.
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    return { status: 200, body: { ...status(), timeZone } };
+  }
+  const asset = assets?.get((request.url ?? '').split('?')[0] ?? '');
+  if (request.method !== 'GET' || !asset) return failure(404, 'Not found');
+  return {
+    status: 200,
+    body: asset.content,
+    headers: { 'Content-Type': asset.type },
+  };
 };
 
 const send = (response: ServerResponse, { status, body, headers }: Reply) => {
   response.writeHead(status, {
     'Content-Type': 'application/json',
-    'Cache-Control': 'no-store',
+    ...SECURITY_HEADERS,
     ...headers,
   });
-  response.end(JSON.stringify(body));
+  response.end(Buffer.isBuffer(body) ? body : JSON.stringify(body));
 };
 
 export const createApiServer = (options: ApiOptions) =>

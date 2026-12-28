@@ -31,6 +31,6 @@
     "skipLibCheck": true
   },
   "typeRoots": ["./node_modules/@types"],
-  "include": ["./**/*"],
+  "include": ["./src/**/*"],
   "exclude": ["./**/*.test.ts", "./src/test-utils"]
 }

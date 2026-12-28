@@ -5,14 +5,27 @@
 
 process.env.NODE_ENV = 'test';
 
-/** @type {import('jest').Config} */
-const config = {
+const shared = {
   preset: 'ts-jest',
   clearMocks: true,
   injectGlobals: true,
   testEnvironment: 'node',
-  rootDir: './src',
-  testMatch: ['**/__tests__/**/*.ts', '**/?(*.)+(spec|test).ts'],
+  testMatch: ['**/__tests__/**/*.ts?(x)', '**/?(*.)+(spec|test).ts?(x)'],
+};
+
+/** @type {import('jest').Config} */
+const config = {
+  projects: [
+    { ...shared, displayName: 'server', rootDir: './src' },
+    {
+      ...shared,
+      displayName: 'ui',
+      rootDir: './ui/src',
+      transform: {
+        '^.+\\.tsx?$': ['ts-jest', { tsconfig: './ui/tsconfig.jest.json' }],
+      },
+    },
+  ],
 };
 
 module.exports = config;

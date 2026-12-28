@@ -1,6 +1,8 @@
+import { join } from 'path';
 import { createApiServer } from './api';
 import { createCrontabStore, ensureCrontab } from './crontab-store';
 import { createScheduler } from './scheduler';
+import { loadAssets } from './static-assets';
 import { launchSupercronic, validateWithSupercronic } from './supercronic';
 
 (async () => {
@@ -26,6 +28,7 @@ import { launchSupercronic, validateWithSupercronic } from './supercronic';
     password,
     store: createCrontabStore(file, validateWithSupercronic),
     status: scheduler.status,
+    assets: await loadAssets(join(__dirname, '../ui')),
   });
 
   // Running jobs are given the chance to finish.
