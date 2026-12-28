@@ -101,3 +101,8 @@ Requires Node.js 22 or newer.
 
     npm ci
     npm run build
+
+Container behaviour (scheduling, reload, persistence) needs Docker:
+
+    docker build -t node-tasks:ci .
+    test/container-smoke.sh node-tasks:ci
