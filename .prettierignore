@@ -1,2 +1,4 @@
 __snapshots__
 ui/src/components/ui
+test/e2e/.crontab
+test/e2e/.results
