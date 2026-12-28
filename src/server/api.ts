@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'crypto';
 import { createServer, IncomingMessage, ServerResponse } from 'http';
 import { crontabEnv, isJob, parseCrontab, type CrontabJob } from './crontab';
 import type { CrontabStore } from './crontab-store';
+import type { History } from './history';
 import type { JobOutput } from './job-log';
 import type { SchedulerStatus } from './scheduler';
 import type { Asset } from './static-assets';
@@ -14,6 +15,7 @@ export interface ApiOptions {
   /** Starts a job now; false when it is already running. */
   run: (job: CrontabJob, env: Record<string, string>) => boolean;
   output: () => JobOutput[];
+  history: Pick<History, 'list' | 'read'>;
   /** The built UI, keyed by request path. */
   assets?: Map<string, Asset>;
 }
@@ -139,7 +141,7 @@ const route = async (
   request: IncomingMessage,
   options: ApiOptions
 ): Promise<Reply> => {
-  const { user, password, store, status, output, assets } = options;
+  const { user, password, store, status, output, history, assets } = options;
   const endpoint = `${request.method} ${request.url}`;
   // Open for container health checks; it reveals nothing but up or down.
   if (endpoint === 'GET /api/health') {
@@ -160,6 +162,14 @@ const route = async (
     // Schedules run in the container's time zone, not the browser's.
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
     return { status: 200, body: { ...status(), timeZone } };
+  }
+  if (endpoint === 'GET /api/history')
+    return { status: 200, body: await history.list() };
+  if (endpoint.startsWith('GET /api/history/')) {
+    const content = await history.read(endpoint.split('/').pop() ?? '');
+    return content === undefined
+      ? failure(404, 'No such version')
+      : { status: 200, body: { content } };
   }
   const asset = assets?.get((request.url ?? '').split('?')[0] ?? '');
   if (request.method !== 'GET' || !asset) return failure(404, 'Not found');

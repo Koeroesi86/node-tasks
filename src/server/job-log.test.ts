@@ -71,3 +71,21 @@ describe('createJobLog', () => {
     expect(lines.slice(-1)[0]?.text).toHaveLength(2000);
   });
 });
+
+describe('restoring output', () => {
+  it('takes back what was kept, as not running', () => {
+    const before = createJobLog();
+    before.ingest(line({ msg: 'starting' }));
+
+    const after = createJobLog(JSON.parse(JSON.stringify(before.all())));
+
+    expect(after.all()).toEqual([{ ...before.all()[0], running: false }]);
+  });
+
+  it.each([[null], [{}], ['text'], [[{ command: 1 }]]])(
+    'ignores %p',
+    (saved) => {
+      expect(createJobLog(saved).all()).toEqual([]);
+    }
+  );
+});

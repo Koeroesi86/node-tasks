@@ -10,7 +10,14 @@ test('every action is reachable on a phone without sideways scrolling', async ({
   );
   await page.goto('/');
 
-  for (const name of ['Run now', 'Output', 'Edit', 'Pause', 'Delete'])
+  for (const name of [
+    'Run now',
+    'Output',
+    'Edit',
+    'Pause',
+    'Duplicate',
+    'Delete',
+  ])
     await expect(
       page.getByRole('button', { name, exact: true })
     ).toBeInViewport();

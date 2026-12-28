@@ -46,6 +46,20 @@ describe('createCrontabStore', () => {
     expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
+  it('hands over what was replaced and what replaced it', async () => {
+    const file = tempFile();
+    writeFileSync(file, 'old\n');
+    const kept: string[] = [];
+    const store = createCrontabStore(file, valid, async (content) => {
+      kept.push(content);
+    });
+
+    await store.save('new\n', (await store.read()).version);
+    await store.save('other\n', 'stale');
+
+    expect(kept).toEqual(['old\n', 'new\n']);
+  });
+
   it('leaves the file alone when the content is invalid', async () => {
     const file = tempFile();
     writeFileSync(file, 'old\n');

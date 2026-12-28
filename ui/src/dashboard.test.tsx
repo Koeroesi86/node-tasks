@@ -7,6 +7,9 @@ const now = new Date('2026-06-10T12:00:00Z');
 const actions = {
   add: () => undefined,
   editFile: () => undefined,
+  variables: () => undefined,
+  history: () => undefined,
+  duplicate: () => undefined,
   edit: () => undefined,
   toggle: () => undefined,
   remove: () => undefined,
@@ -40,9 +43,31 @@ describe('Dashboard', () => {
 
   it('offers the actions for each job', () => {
     const html = show('# paused\n#@daily one\n');
-    ['Add job', 'Edit file', 'Run now', 'Output', 'Edit', 'Resume', 'Delete']
-      .map((label) => `>${label}</button>`)
-      .forEach((button) => expect(html).toContain(button));
+    ['Run now', 'Output', 'Edit', 'Resume', 'Duplicate', 'Delete'].forEach(
+      (label) => expect(html).toContain(`aria-label="${label}"`)
+    );
+    ['Add job', 'Variables', 'Edit file', 'History'].forEach((label) =>
+      expect(html).toContain(`${label}</button>`)
+    );
+    expect(html).toContain('aria-label="Search jobs"');
+  });
+
+  it('shows how the last run went', () => {
+    const lines = [
+      { time: '2026-06-10T11:00:00Z', stream: 'status' as const, text: '' },
+    ];
+    const output = [
+      {
+        schedule: '@daily',
+        command: 'one',
+        running: false,
+        lines: [{ ...lines[0]!, text: 'job succeeded' }],
+      },
+    ];
+    const data = { ...loaded('@daily one\n@daily two\n'), output };
+    const html = render({ data });
+    expect(html).toContain('Succeeded');
+    expect(html).toContain('Not run yet');
   });
 
   it('uses CRON_TZ over the container time zone', () => {

@@ -17,6 +17,9 @@ import { Problem } from './dashboard';
 import { saveJob, type JobFields } from './edit-crontab';
 import { jobSchema } from './job-schema';
 import { describeSchedule, nextRuns } from './schedule';
+import { SchedulePicker } from './schedule-picker';
+import { SelectField } from './select-field';
+import { TASK_TEMPLATES } from './task-templates';
 import { formatDate, timeZoneOf } from './time-zone';
 import { useSubmit } from './use-submit';
 
@@ -25,6 +28,8 @@ interface JobDialogProps {
   snapshot: Snapshot;
   /** The job being edited; a new one is added without it. */
   index?: number;
+  /** What a new job starts with, when it is a copy. */
+  initial?: JobFields;
   timeZone: string;
   onClose: () => void;
 }
@@ -35,20 +40,29 @@ const TEXT_FIELDS = [
   { name: 'command', label: 'Command', placeholder: 'node task.js' },
 ] as const;
 
-const emptyJob = { name: '', schedule: '', command: '', paused: false };
+const emptyJob = {
+  name: '',
+  schedule: '0 3 * * *',
+  command: '',
+  paused: false,
+};
 
 export const JobDialog = ({
   snapshot,
   index,
+  initial,
   timeZone,
   onClose,
 }: JobDialogProps) => {
   const { entries } = parseCrontab(snapshot.content);
   const job = index === undefined ? undefined : entries.filter(isJob)[index];
-  const { register, handleSubmit, watch, formState } = useForm<JobFields>({
-    resolver: zodResolver(jobSchema),
-    defaultValues: job ? { ...job, name: job.name ?? '' } : emptyJob,
-  });
+  const { register, handleSubmit, watch, setValue, formState } =
+    useForm<JobFields>({
+      resolver: zodResolver(jobSchema),
+      defaultValues: job
+        ? { ...job, name: job.name ?? '' }
+        : (initial ?? emptyJob),
+    });
   const { error, busy, submit } = useSubmit(onClose);
 
   const schedule = watch('schedule').trim();
@@ -65,7 +79,10 @@ export const JobDialog = ({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent onInteractOutside={(event) => event.preventDefault()}>
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
+        onInteractOutside={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>{job ? 'Edit job' : 'Add job'}</DialogTitle>
           <DialogDescription>
@@ -74,8 +91,39 @@ export const JobDialog = ({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
+          {!job && !initial && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="template">Start from a task</Label>
+              <SelectField
+                id="template"
+                defaultValue=""
+                onChange={(event) =>
+                  setValue('command', event.target.value, {
+                    shouldValidate: formState.isSubmitted,
+                  })
+                }
+              >
+                <option value="">Own command</option>
+                {TASK_TEMPLATES.map(({ label, command }) => (
+                  <option key={label} value={command}>
+                    {label}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          )}
           {TEXT_FIELDS.map(({ name, label, placeholder }) => (
             <div key={name} className="space-y-2">
+              {name === 'schedule' && (
+                <SchedulePicker
+                  schedule={schedule}
+                  onChange={(next) =>
+                    setValue('schedule', next, {
+                      shouldValidate: formState.isSubmitted,
+                    })
+                  }
+                />
+              )}
               <Label htmlFor={name}>{label}</Label>
               <Input
                 id={name}
