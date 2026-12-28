@@ -13,7 +13,6 @@ RUN npm ci --ignore-scripts && \
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
 
 ENV PORT 3000
-ENV CRON_PATH /etc/crontabs
 ENV TZ Europe/London
 
 # uid/gid of the unprivileged user that runs the tasks. Match the owner of the
@@ -26,23 +25,18 @@ LABEL org.opencontainers.image.authors="koeroesi86@gmail.com"
 
 # npm is only needed to build, so it is removed from the runtime image (its
 # bundled dependencies otherwise show up in vulnerability scans).
-# The base image ships an unprivileged `node` user, recreated above with the
-# requested uid/gid. BusyBox crond and
-# crontab need root, so supercronic runs the schedule instead and a small
-# `crontab` shim lets crontab-ui save to the file supercronic watches.
+# The base image ships an unprivileged `node` user, recreated here with the
+# requested uid/gid. BusyBox crond needs root, so supercronic runs the schedule.
 # The pinned base image lags behind Alpine's security fixes, so packages are
 # upgraded at build time.
 RUN apk upgrade --no-cache && \
     deluser node && (delgroup node || true) && \
     addgroup -g "${PGID}" node && \
     adduser -D -u "${PUID}" -G node -h /home/node -s /bin/sh node && \
-    apk add --no-cache wget curl supervisor supercronic tini tzdata openssh-client && \
+    apk add --no-cache wget curl supercronic tini tzdata openssh-client && \
     rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx && \
-    mkdir -p /data /backups /var/lib/crontab-ui /etc/crontabs && \
-    echo '# managed by crontab-ui' > /etc/crontabs/crontab && \
-    chown -R node:node /data /backups /var/lib/crontab-ui /etc/crontabs
-
-COPY --chmod=755 docker/crontab /usr/local/bin/crontab
+    mkdir -p /data /backups /etc/crontabs && \
+    chown -R node:node /data /backups /etc/crontabs
 
 WORKDIR /data
 COPY --from=build --chown=node:node /data /data
@@ -52,4 +46,8 @@ ENTRYPOINT ["/sbin/tini", "--"]
 
 EXPOSE $PORT
 
-CMD ["supervisord", "-c", "/data/supervisord.conf"]
+# The server starts supercronic itself, so this covers both.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --start-interval=2s \
+  CMD wget -qO /dev/null "http://127.0.0.1:${PORT}/api/health" || exit 1
+
+CMD ["node", "/data/dist/server/index.js"]

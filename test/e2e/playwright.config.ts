@@ -25,7 +25,7 @@ const dockerRun = [
   `-p 127.0.0.1:${new globalThis.URL(URL).port}:3000`,
   '-e HOST=0.0.0.0',
   ...Object.entries(env).map(([name, value]) => `-e ${name}=${value}`),
-  `${image} node /data/dist/server/index.js`,
+  image,
 ].join(' ');
 
 export default defineConfig({

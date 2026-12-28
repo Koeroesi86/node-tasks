@@ -1,7 +1,5 @@
 .vscode
 node_modules
 dist
-supervisord.log
-supervisord.pid
 test/e2e/.crontab
 test/e2e/.results

@@ -16,8 +16,7 @@ services:
     labels:
       - org.opencontainers.image.authors="koeroesi86@gmail.com"
     volumes:
-      # Persist only state; the image's own /data (dist, node_modules) stays visible.
-      - crontab-ui-db:/var/lib/crontab-ui
+      # The crontab is the only state of the UI and the scheduler.
       - crontabs:/etc/crontabs
       # ssh config, keys and known_hosts used by the ssh_backup task. Keys must be
       # readable by PUID and the host must already be in known_hosts.
@@ -35,34 +34,10 @@ services:
       # - SSH_BACKUP_KEEP=14
       # - SSH_BACKUP_ON_FAILURE=curl -fsS -m 10 --retry 3 https://hc-ping.com/<uuid>/fail
       # - SSH_BACKUP_EXCLUDE=node_modules,*.log
-      - CRON_DB_PATH=/var/lib/crontab-ui
-      # crontab-ui can run arbitrary commands as root, so credentials are mandatory.
-      - BASIC_AUTH_USER=${BASIC_AUTH_USER:?Set BASIC_AUTH_USER}
-      - BASIC_AUTH_PWD=${BASIC_AUTH_PWD:?Set BASIC_AUTH_PWD}
-      # - ENABLE_AUTOSAVE=true
-      # - BASE_URL
-      # - SSL_CERT=
-      # - SSL_KEY=
-
-  # Preview of the new UI, started only when named: docker compose up --build ui
-  # It has its own crontab, so the webapp's jobs are not touched or run twice.
-  ui:
-    profiles: [ui]
-    build:
-      context: .
-    command: ['node', '/data/dist/server/index.js']
-    volumes:
-      - crontabs-ui:/etc/crontabs
-    ports:
-      - '127.0.0.1:3001:3000'
-    environment:
-      - HOST=0.0.0.0
-      - TZ=Europe/Budapest
+      # The UI can run any command in the container, so credentials are mandatory.
       - BASIC_AUTH_USER=${BASIC_AUTH_USER:?Set BASIC_AUTH_USER}
       - BASIC_AUTH_PWD=${BASIC_AUTH_PWD:?Set BASIC_AUTH_PWD}
 
 volumes:
-  crontab-ui-db:
   crontabs:
-  crontabs-ui:
   ssh-backups:

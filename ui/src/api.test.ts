@@ -10,9 +10,9 @@ describe('loadDashboard', () => {
   it('combines the crontab, scheduler status and job output', async () => {
     const scheduler = { running: true, output: [], timeZone: 'UTC' };
     const replies: Record<string, unknown> = {
-      '/api/crontab': { content: 'x', version: 'v' },
-      '/api/scheduler': scheduler,
-      '/api/output': [],
+      'api/crontab': { content: 'x', version: 'v' },
+      'api/scheduler': scheduler,
+      'api/output': [],
     };
     jest
       .spyOn(globalThis, 'fetch')
@@ -42,7 +42,7 @@ describe('writes', () => {
 
     await runJob(1, 'v');
 
-    expect(fetch).toHaveBeenCalledWith('/api/run', {
+    expect(fetch).toHaveBeenCalledWith('api/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{"job":1,"version":"v"}',
