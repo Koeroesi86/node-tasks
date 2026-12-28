@@ -14,7 +14,7 @@ The UI is then available at <http://127.0.0.1:3000>. In it you can:
   or writing cron syntax, and starting from one of the bundled tasks
 - search, filter and sort them, and see how each last run went
 - run a job on demand and read its output
-- set the variables given to jobs, or edit the whole file
+- set variables for one job or for all of them, or edit the whole file
 - restore an earlier version, and download or upload the file
 
 ### The crontab
@@ -28,6 +28,10 @@ comments:
     # name: LED off
     # paused
     #0 18 * * * node /data/dist/tasks/linksys_jnap_router_led_off.js "192.168.2.1"
+
+A job's own variables are assignments at the start of its command, such as
+`SSH_BACKUP_KEEP=30 node ...`, or `export A=1; ...` when the command has more
+than one part or uses the variable itself.
 
 Schedules are read by [supercronic](https://github.com/aptible/supercronic):
 five fields, or seven with seconds first and the year last, or shortcuts such as

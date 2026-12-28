@@ -35,6 +35,27 @@ test('a variable set in the form reaches the job', async ({ page }) => {
   await expect(page.getByRole('dialog')).toContainText(/\d good morning/);
 });
 
+test('a variable set on a job reaches only that job', async ({ page }) => {
+  crontab.write('# name: Greet\n@yearly echo "[$GREETING]"\n');
+  await page.goto('/');
+
+  await row(page, 'Greet').getByRole('button', { name: 'Edit' }).click();
+  await button(page, 'Add variable').click();
+  await page.getByLabel('Variable name').fill('GREETING');
+  await page.getByLabel('Variable value').fill("it's me");
+  await button(page, 'Save').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(crontab.read()).toContain('export GREETING=');
+
+  await row(page, 'Greet').getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByLabel('Variable value')).toHaveValue("it's me");
+  await expect(page.getByLabel('Command')).toHaveValue('echo "[$GREETING]"');
+  await button(page, 'Cancel').click();
+
+  await row(page, 'Greet').getByRole('button', { name: 'Run now' }).click();
+  await expect(page.getByRole('dialog')).toContainText("[it's me]");
+});
+
 test('a copy starts from the job it was made from', async ({ page }) => {
   crontab.write('# name: Original\n@daily echo original\n');
   await page.goto('/');

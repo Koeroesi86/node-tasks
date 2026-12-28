@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { Plus, Trash2 } from 'lucide-react';
+import { useFieldArray, useForm } from 'react-hook-form';
 import { isJob, parseCrontab } from '../../src/server/crontab';
 import { saveCrontab, type Snapshot } from './api';
 import { Button } from './components/ui/button';
@@ -15,6 +16,7 @@ import { Input } from './components/ui/input';
 import { Label } from './components/ui/label';
 import { Problem } from './dashboard';
 import { saveJob, type JobFields } from './edit-crontab';
+import { joinCommand, splitCommand, type JobCommand } from './job-command';
 import { jobSchema } from './job-schema';
 import { describeSchedule, nextRuns } from './schedule';
 import { SchedulePicker } from './schedule-picker';
@@ -56,13 +58,14 @@ export const JobDialog = ({
 }: JobDialogProps) => {
   const { entries } = parseCrontab(snapshot.content);
   const job = index === undefined ? undefined : entries.filter(isJob)[index];
-  const { register, handleSubmit, watch, setValue, formState } =
-    useForm<JobFields>({
+  const start = job ? { ...job, name: job.name ?? '' } : (initial ?? emptyJob);
+  const { register, control, handleSubmit, watch, setValue, formState } =
+    useForm<JobFields & JobCommand>({
       resolver: zodResolver(jobSchema),
-      defaultValues: job
-        ? { ...job, name: job.name ?? '' }
-        : (initial ?? emptyJob),
+      defaultValues: { ...start, ...splitCommand(start.command) },
     });
+  const variables = useFieldArray({ control, name: 'variables' });
+  const variableErrors = formState.errors.variables;
   const { error, busy, submit } = useSubmit(onClose);
 
   const schedule = watch('schedule').trim();
@@ -71,9 +74,19 @@ export const JobDialog = ({
     .map((date) => formatDate(date, zone))
     .join(' · ');
 
-  const onSubmit = handleSubmit((fields) =>
+  const onSubmit = handleSubmit(({ variables, command, ...fields }) =>
     submit(async () =>
-      saveCrontab(saveJob(snapshot.content, fields, index), snapshot.version)
+      saveCrontab(
+        saveJob(
+          snapshot.content,
+          {
+            ...fields,
+            command: joinCommand({ variables, command }, start.command),
+          },
+          index
+        ),
+        snapshot.version
+      )
     )
   );
 
@@ -146,6 +159,62 @@ export const JobDialog = ({
               )}
             </div>
           ))}
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium">Variables</legend>
+            <p className="text-muted-foreground text-xs">
+              Given to this job only. Stored in its command as plain text.
+            </p>
+            {variables.fields.map(({ id }, position) => (
+              <div key={id} className="space-y-1">
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="Variable name"
+                    aria-invalid={Boolean(variableErrors?.[position]?.name)}
+                    placeholder="NAME"
+                    autoComplete="off"
+                    className="w-2/5 font-mono"
+                    {...register(`variables.${position}.name`)}
+                  />
+                  <Input
+                    aria-label="Variable value"
+                    aria-invalid={Boolean(variableErrors?.[position]?.value)}
+                    placeholder="value"
+                    autoComplete="off"
+                    className="font-mono"
+                    {...register(`variables.${position}.value`)}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Remove variable"
+                    title="Remove variable"
+                    onClick={() => variables.remove(position)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+                {variableErrors?.[position] && (
+                  <p className="text-destructive text-sm">
+                    {variableErrors[position].name?.message ??
+                      variableErrors[position].value?.message}
+                  </p>
+                )}
+              </div>
+            ))}
+            {variableErrors?.root && (
+              <p className="text-destructive text-sm">
+                {variableErrors.root.message}
+              </p>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => variables.append({ name: '', value: '' })}
+            >
+              <Plus /> Add variable
+            </Button>
+          </fieldset>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" {...register('paused')} />
             Paused
