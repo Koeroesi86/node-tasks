@@ -10,7 +10,7 @@ RUN npm ci --ignore-scripts && \
     npm prune --omit=dev && \
     npm cache clean --force
 
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
 
 ENV PORT 3000
 ENV CRON_PATH /etc/crontabs
@@ -30,7 +30,10 @@ LABEL org.opencontainers.image.authors="koeroesi86@gmail.com"
 # requested uid/gid. BusyBox crond and
 # crontab need root, so supercronic runs the schedule instead and a small
 # `crontab` shim lets crontab-ui save to the file supercronic watches.
-RUN deluser node && (delgroup node || true) && \
+# The pinned base image lags behind Alpine's security fixes, so packages are
+# upgraded at build time.
+RUN apk upgrade --no-cache && \
+    deluser node && (delgroup node || true) && \
     addgroup -g "${PGID}" node && \
     adduser -D -u "${PUID}" -G node -h /home/node -s /bin/sh node && \
     apk add --no-cache wget curl supervisor supercronic tini tzdata openssh-client && \

@@ -37,6 +37,8 @@ jobs:
           context: .
           load: true
           tags: scan-target:ci
+          # Never reuse the cached `apk upgrade`, or later fixes are missed.
+          no-cache-filters: runtime
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Scan the image
