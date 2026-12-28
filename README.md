@@ -102,7 +102,23 @@ Requires Node.js 22 or newer.
     npm ci
     npm run build
 
-Container behaviour (scheduling, reload, persistence) needs Docker:
+Tests come in tiers; each covers only what the one below cannot.
+
+| Command | What it tests | Needs |
+| --- | --- | --- |
+| `npm test` | Modules and views, run as part of the build | Node |
+| `npm run test:integration` | The built server with a real `supercronic` | a build, `supercronic` |
+| `npm run test:e2e` | The whole application in a browser | a build, `npx playwright install chromium` |
+| `test/container-smoke.sh` | The image itself | Docker |
+
+Without `supercronic` installed, take the image's:
+
+    test/integration/supercronic-from-image.sh node-tasks:ci /tmp/supercronic
+    PATH=/tmp/supercronic:$PATH npm run test:integration
+
+With `E2E_IMAGE=node-tasks:ci`, the end-to-end tests run against the image.
+
+For the container checks:
 
     docker build -t node-tasks:ci .
     test/container-smoke.sh node-tasks:ci
