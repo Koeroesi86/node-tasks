@@ -65,6 +65,10 @@ if inside "echo 'not a crontab' > /tmp/invalid && supercronic -test /tmp/invalid
   exit 1
 fi
 
+step 'accepts the file format the UI writes'
+docker exec -i "$name" sh -c 'cat > /tmp/example && supercronic -test /tmp/example' \
+  <"$(dirname "$0")/example.crontab"
+
 step 'picks up repeated atomic replacements'
 expect_job first
 expect_job second
