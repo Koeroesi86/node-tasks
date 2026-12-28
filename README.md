@@ -107,7 +107,7 @@ Container behaviour (scheduling, reload, persistence) needs Docker:
     docker build -t node-tasks:ci .
     test/container-smoke.sh node-tasks:ci
 
-To preview the new UI (read-only for now) at <http://127.0.0.1:3001>:
+To preview the new UI at <http://127.0.0.1:3001>:
 
     BASIC_AUTH_USER=<user> BASIC_AUTH_PWD=<password> docker compose up --build ui
 

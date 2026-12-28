@@ -35,6 +35,19 @@ describe('createScheduler', () => {
     expect(scheduler.status().running).toBe(false);
   });
 
+  it('passes each whole line through the reader', async () => {
+    scheduler = createScheduler({
+      ...options,
+      launch: node(
+        'process.stdout.write("ha"); setTimeout(() => console.log("lf"), 50); setInterval(() => {}, 1000)'
+      ),
+      validate: async () => undefined,
+      read: (line) => `read ${line}`,
+    });
+    scheduler.start();
+    await until(() => scheduler.status().output.includes('read half'));
+  });
+
   it('restarts a crashed process only once the file is valid', async () => {
     let problem: string | undefined = 'line 1 is wrong';
     let launches = 0;

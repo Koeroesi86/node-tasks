@@ -10,6 +10,8 @@ import { createCrontabStore } from './crontab-store';
 const file = join(mkdtempSync(join(tmpdir(), 'api-')), 'crontab');
 const authorization = `Basic ${Buffer.from('user:pa:ss').toString('base64')}`;
 let running = true;
+let busy = false;
+const started: unknown[] = [];
 let server: Server;
 let url: string;
 
@@ -22,6 +24,12 @@ beforeAll(async () => {
       readFileSync(candidate, 'utf8').startsWith('bad') ? 'bad line' : undefined
     ),
     status: () => ({ running, output: ['hello'] }),
+    run: (job, env) => {
+      if (busy) return false;
+      started.push([job.command, env]);
+      return true;
+    },
+    output: () => [],
     assets: new Map([
       ['/', { type: 'text/html', content: Buffer.from('<p>ui</p>') }],
     ]),
@@ -135,6 +143,40 @@ describe('api', () => {
     expect((await save(body, { 'sec-fetch-site': 'same-origin' })).status).toBe(
       200
     );
+  });
+
+  it('runs a job of the current file', async () => {
+    writeFileSync(file, 'A=1\n# paused\n#@daily one\n@daily two\n');
+    const post = async (body: object, headers = {}) =>
+      (
+        await call('/api/run', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: JSON.stringify(body),
+        })
+      ).status;
+    const current = await version();
+
+    expect(await post({ version: current, job: 1 })).toBe(202);
+    expect(started).toEqual([['two', { A: '1' }]]);
+    expect(await post({ version: current, job: 2 })).toBe(404);
+    expect(await post({ version: current, job: '0' })).toBe(400);
+    expect(await post({ version: 'stale', job: 0 })).toBe(409);
+    expect(
+      await post(
+        { version: current, job: 0 },
+        { 'sec-fetch-site': 'cross-site' }
+      )
+    ).toBe(403);
+
+    busy = true;
+    expect(await post({ version: current, job: 0 })).toBe(409);
+    busy = false;
+    expect(started).toHaveLength(1);
+  });
+
+  it('returns the job output', async () => {
+    expect((await call('/api/output')).body).toEqual([]);
   });
 
   it('serves the UI only with credentials', async () => {

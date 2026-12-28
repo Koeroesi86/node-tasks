@@ -1,7 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { parseCrontab, serializeCrontab, type CrontabJob } from './crontab';
+import {
+  crontabEnv,
+  parseCrontab,
+  serializeCrontab,
+  type CrontabJob,
+} from './crontab';
 
 const example = readFileSync(join(__dirname, 'example.crontab'), 'utf8');
 
@@ -105,5 +110,19 @@ describe('serializeCrontab', () => {
     [{ command: '2030 true' }],
   ])('refuses a job that would not read back: %p', (change) => {
     expect(() => format({ ...job, ...change })).toThrow('Invalid job');
+  });
+});
+
+describe('crontabEnv', () => {
+  it('reads variables the way supercronic does', () => {
+    const { entries } = parseCrontab(
+      'A=1\n  B = "two words" \r\n# C=3\nD=\'x\'\nE=\n* * * * * F=1 true\n'
+    );
+    expect(crontabEnv(entries)).toEqual({
+      A: '1',
+      B: 'two words',
+      D: 'x',
+      E: '',
+    });
   });
 });

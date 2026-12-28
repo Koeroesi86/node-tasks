@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { describeSchedule, nextRun } from './schedule';
+import { describeSchedule, nextRun, nextRuns } from './schedule';
 
 const now = new Date('2026-06-10T12:00:00Z');
 
@@ -35,4 +35,16 @@ describe('nextRun', () => {
       expect(nextRun(schedule, 'UTC', now)).toBeUndefined();
     }
   );
+});
+
+describe('nextRuns', () => {
+  it('lists the following runs', () => {
+    expect(
+      nextRuns('@daily', 'UTC', now, 2).map((date) => date.toISOString())
+    ).toEqual(['2026-06-11T00:00:00.000Z', '2026-06-12T00:00:00.000Z']);
+  });
+
+  it('is empty when they cannot be worked out', () => {
+    expect(nextRuns('nope', 'UTC', now, 2)).toEqual([]);
+  });
 });

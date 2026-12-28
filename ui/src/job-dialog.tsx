@@ -1,0 +1,118 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import { isJob, parseCrontab } from '../../src/server/crontab';
+import { saveCrontab, type Snapshot } from './api';
+import { Button } from './components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './components/ui/dialog';
+import { Input } from './components/ui/input';
+import { Label } from './components/ui/label';
+import { Problem } from './dashboard';
+import { saveJob, type JobFields } from './edit-crontab';
+import { jobSchema } from './job-schema';
+import { describeSchedule, nextRuns } from './schedule';
+import { formatDate, timeZoneOf } from './time-zone';
+import { useSubmit } from './use-submit';
+
+interface JobDialogProps {
+  /** The file as it was when the dialog was opened. */
+  snapshot: Snapshot;
+  /** The job being edited; a new one is added without it. */
+  index?: number;
+  timeZone: string;
+  onClose: () => void;
+}
+
+const TEXT_FIELDS = [
+  { name: 'name', label: 'Name (optional)', placeholder: 'Router restart' },
+  { name: 'schedule', label: 'Schedule', placeholder: '0 3 * * 1' },
+  { name: 'command', label: 'Command', placeholder: 'node task.js' },
+] as const;
+
+const emptyJob = { name: '', schedule: '', command: '', paused: false };
+
+export const JobDialog = ({
+  snapshot,
+  index,
+  timeZone,
+  onClose,
+}: JobDialogProps) => {
+  const { entries } = parseCrontab(snapshot.content);
+  const job = index === undefined ? undefined : entries.filter(isJob)[index];
+  const { register, handleSubmit, watch, formState } = useForm<JobFields>({
+    resolver: zodResolver(jobSchema),
+    defaultValues: job ? { ...job, name: job.name ?? '' } : emptyJob,
+  });
+  const { error, busy, submit } = useSubmit(onClose);
+
+  const schedule = watch('schedule').trim();
+  const zone = timeZoneOf(entries, timeZone);
+  const upcoming = nextRuns(schedule, zone, new Date(), 3)
+    .map((date) => formatDate(date, zone))
+    .join(' · ');
+
+  const onSubmit = handleSubmit((fields) =>
+    submit(async () =>
+      saveCrontab(saveJob(snapshot.content, fields, index), snapshot.version)
+    )
+  );
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent onInteractOutside={(event) => event.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle>{job ? 'Edit job' : 'Add job'}</DialogTitle>
+          <DialogDescription>
+            Saved to the crontab and picked up straight away, or after running
+            jobs finish.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={onSubmit} className="space-y-4">
+          {TEXT_FIELDS.map(({ name, label, placeholder }) => (
+            <div key={name} className="space-y-2">
+              <Label htmlFor={name}>{label}</Label>
+              <Input
+                id={name}
+                placeholder={placeholder}
+                aria-invalid={Boolean(formState.errors[name])}
+                autoComplete="off"
+                className={name === 'name' ? undefined : 'font-mono'}
+                {...register(name)}
+              />
+              {formState.errors[name] && (
+                <p className="text-destructive text-sm">
+                  {formState.errors[name]?.message}
+                </p>
+              )}
+              {name === 'schedule' && schedule && (
+                <p className="text-muted-foreground text-xs">
+                  {describeSchedule(schedule) ?? 'Custom schedule'}
+                  {upcoming && ` — next (${zone}): ${upcoming}`}
+                </p>
+              )}
+            </div>
+          ))}
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" {...register('paused')} />
+            Paused
+          </label>
+          {error && <Problem title="Not saved" detail={error} />}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};

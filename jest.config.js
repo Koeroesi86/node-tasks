@@ -21,6 +21,7 @@ const config = {
       ...shared,
       displayName: 'ui',
       rootDir: './ui/src',
+      moduleNameMapper: { '^@/(.*)$': '<rootDir>/$1' },
       transform: {
         '^.+\\.tsx?$': ['ts-jest', { tsconfig: './ui/tsconfig.jest.json' }],
       },

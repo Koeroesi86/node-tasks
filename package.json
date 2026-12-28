@@ -13,6 +13,7 @@
     "crontab-ui": "^0.4.2"
   },
   "devDependencies": {
+    "@hookform/resolvers": "^7.0.24",
     "@jest/globals": "^30.5.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/jest": "^30.0.0",
@@ -24,15 +25,18 @@
     "cron-parser": "^5.11.0",
     "cronstrue": "^3.71.0",
     "jest": "^30.5.2",
+    "lucide-react": "^1.94.0",
     "moxios": "^0.4.0",
     "prettier": "^3.10.3",
     "radix-ui": "^1.9.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-hook-form": "^7.94.0",
     "tailwindcss": "^4.3.5",
     "ts-jest": "^29.4.15",
     "typescript": "^5.9.3",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=22"

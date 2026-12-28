@@ -162,6 +162,31 @@ step 'server saves a crontab that then runs'
 test "$(save "$(job api)")" = 200
 wait_for 'test -f /tmp/api'
 
+crontab_version() {
+  curl -fsu u:p "${url}api/crontab" | sed 's/.*"version":"\([0-9a-f]*\)".*/\1/'
+}
+
+wait_for_output() {
+  for _ in $(seq 30); do
+    curl -fsu u:p "${url}api/output" | grep -q "\"stream\":\"stdout\",\"text\":\"$1\"" && return 0
+    sleep 1
+  done
+  echo "no job printed $1" >&2
+  return 1
+}
+
+step 'server collects the output of scheduled jobs'
+test "$(save '*/2 * * * * * * echo scheduled-output')" = 200
+wait_for_output scheduled-output
+
+step 'server runs a job on demand'
+test "$(save '@yearly echo manual-output')" = 200
+test "$(http_status -u u:p -X POST -H 'Content-Type: application/json' \
+  -d "{\"job\":0,\"version\":\"$(crontab_version)\"}" "${url}api/run")" = 202
+wait_for_output manual-output
+
+test "$(save "$(job api)")" = 200
+
 step 'server rejects an invalid crontab and keeps the old one'
 test "$(save 'not a crontab')" = 422
 inside "grep -q /tmp/api $crontab"
