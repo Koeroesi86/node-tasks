@@ -11,7 +11,12 @@ export interface DashboardProps {
   /** Why the last action did not work. */
   notice?: string;
   now: Date;
-  actions: JobActions & { add: () => void; editFile: () => void };
+  actions: JobActions & {
+    add: () => void;
+    variables: () => void;
+    editFile: () => void;
+    history: () => void;
+  };
 }
 
 export const Problem = ({
@@ -36,7 +41,7 @@ export const Dashboard = ({
   now,
   actions,
 }: DashboardProps) => (
-  <main className="mx-auto max-w-5xl space-y-4 p-4 sm:p-8">
+  <main className="mx-auto max-w-6xl space-y-4 p-4 sm:p-8">
     <header className="flex flex-wrap items-center gap-3">
       <h1 className="text-2xl font-semibold tracking-tight">Scheduled jobs</h1>
       {data && (
@@ -45,9 +50,15 @@ export const Dashboard = ({
         </Badge>
       )}
       {data && (
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button variant="outline" onClick={actions.variables}>
+            Variables
+          </Button>
           <Button variant="outline" onClick={actions.editFile}>
             Edit file
+          </Button>
+          <Button variant="outline" onClick={actions.history}>
+            History
           </Button>
           <Button onClick={actions.add}>Add job</Button>
         </div>
@@ -64,6 +75,7 @@ export const Dashboard = ({
         <CardContent className="px-0">
           <JobTable
             content={data.content}
+            output={data.output}
             timeZone={data.scheduler.timeZone}
             now={now}
             actions={actions}

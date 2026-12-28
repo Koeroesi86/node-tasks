@@ -30,6 +30,10 @@ beforeAll(async () => {
       return true;
     },
     output: () => [],
+    history: {
+      list: async () => [{ id: 'a', time: 'b' }],
+      read: async (id) => (id === 'a' ? 'earlier\n' : undefined),
+    },
     assets: new Map([
       ['/', { type: 'text/html', content: Buffer.from('<p>ui</p>') }],
     ]),
@@ -173,6 +177,14 @@ describe('api', () => {
     expect(await post({ version: current, job: 0 })).toBe(409);
     busy = false;
     expect(started).toHaveLength(1);
+  });
+
+  it('returns earlier versions', async () => {
+    expect((await call('/api/history')).body).toEqual([{ id: 'a', time: 'b' }]);
+    expect((await call('/api/history/a')).body).toEqual({
+      content: 'earlier\n',
+    });
+    expect((await call('/api/history/z')).status).toBe(404);
   });
 
   it('returns the job output', async () => {

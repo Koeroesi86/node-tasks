@@ -8,8 +8,14 @@ Requires Docker with Compose. Credentials for the web UI are mandatory:
 
     BASIC_AUTH_USER=<user> BASIC_AUTH_PWD=<password> docker compose up
 
-The UI is then available at <http://127.0.0.1:3000>. It lists, adds, edits,
-pauses and deletes jobs, runs one on demand and shows their latest output.
+The UI is then available at <http://127.0.0.1:3000>. In it you can:
+
+- add, edit, duplicate, pause and delete jobs, picking the schedule from choices
+  or writing cron syntax, and starting from one of the bundled tasks
+- search, filter and sort them, and see how each last run went
+- run a job on demand and read its output
+- set the variables given to jobs, or edit the whole file
+- restore an earlier version, and download or upload the file
 
 ### The crontab
 
@@ -32,6 +38,9 @@ half written file is never read:
 
     docker compose exec webapp sh -c 'cp /etc/crontabs/crontab /tmp/new && vi /tmp/new'
     docker compose exec webapp sh -c 'supercronic -test /tmp/new && cp /tmp/new /etc/crontabs/new && mv /etc/crontabs/new /etc/crontabs/crontab'
+
+The same volume holds `history/`, the last 50 versions saved through the UI, and
+`output.json`, the latest output of each job.
 
 If the file is invalid, no scheduled job runs until it is fixed. The UI shows
 why, and the container turns unhealthy.
@@ -118,9 +127,10 @@ paused. Names and paused jobs exist only in the `crontab-ui` database.
 - The jobs in the `crontabs` volume keep running after the upgrade, but show up
   with the wrapper commands `crontab-ui` generated. In **Edit file**, replace
   them with your own commands.
-- Job output is kept in memory only, for the latest 100 lines of each job, and
-  goes to `docker logs`. Redirect to a file in a job to keep more.
-- `crontab-ui`'s backups, import and export, mail and hooks are gone, as are
+- The latest 100 lines of output are kept for each job, and everything goes to
+  `docker logs`. Redirect to a file in a job to keep more.
+- `crontab-ui`'s database backups become the version history. Its mail and hooks
+  are gone, as are
   `SSL_CERT`, `SSL_KEY` (use a reverse proxy) and `BASE_URL`.
 - Once your jobs are back, the old `crontab-ui-db` volume can be removed.
 

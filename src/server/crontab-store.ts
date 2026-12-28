@@ -27,7 +27,12 @@ export const ensureCrontab = (file: string) =>
     if (!hasCode(error, 'EEXIST')) throw error;
   });
 
-export const createCrontabStore = (file: string, validate: Validate) => {
+export const createCrontabStore = (
+  file: string,
+  validate: Validate,
+  /** Called with the content a save is about to replace, and the new one. */
+  remember: (content: string) => Promise<void> = async () => undefined
+) => {
   let queue: Promise<unknown> = Promise.resolve();
 
   const read = async () => {
@@ -55,9 +60,12 @@ export const createCrontabStore = (file: string, validate: Validate) => {
     const error = await validate(candidate);
     if (error !== undefined) return { status: 'invalid', error };
     // Checked last, to keep the window for an edit made by hand small.
-    if ((await read()).version !== version) return { status: 'conflict' };
+    const current = await read();
+    if (current.version !== version) return { status: 'conflict' };
 
+    await remember(current.content);
     await rename(candidate, file);
+    await remember(content);
     return { status: 'saved', version: hash(content) };
   };
 

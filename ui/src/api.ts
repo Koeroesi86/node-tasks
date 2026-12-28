@@ -53,3 +53,13 @@ export const saveCrontab = (content: string, version: string) =>
 
 export const runJob = (job: number, version: string) =>
   write('api/run', 'POST', { job, version });
+
+export interface Version {
+  id: string;
+  time: string;
+}
+
+export const loadHistory = (): Promise<Version[]> => request('api/history');
+
+export const loadVersion = async (id: string): Promise<string> =>
+  (await request(`api/history/${id}`)).content;

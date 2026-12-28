@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { CrontabJob } from '../../src/server/crontab';
+import { isJob, parseCrontab, type CrontabJob } from '../../src/server/crontab';
 import {
   loadDashboard,
   runJob,
@@ -9,12 +9,16 @@ import {
 } from './api';
 import { Dashboard } from './dashboard';
 import { DeleteDialog } from './delete-dialog';
-import { togglePaused } from './edit-crontab';
+import { togglePaused, type JobFields } from './edit-crontab';
 import { FileDialog } from './file-dialog';
+import { HistoryDialog } from './history-dialog';
 import { JobDialog } from './job-dialog';
 import { OutputDialog } from './output-dialog';
+import { VariablesDialog } from './variables-dialog';
 
 const REFRESH_MS = 5000;
+/** While a job's output is being watched. */
+const WATCH_MS = 1000;
 
 interface State {
   data?: DashboardData;
@@ -23,10 +27,16 @@ interface State {
 
 /** Dialogs that write keep the file as it was when they were opened. */
 type Open =
-  | { kind: 'job'; snapshot: Snapshot; index?: number }
+  | { kind: 'job'; snapshot: Snapshot; index?: number; initial?: JobFields }
+  | { kind: 'variables' | 'history'; snapshot: Snapshot }
   | { kind: 'file'; snapshot: Snapshot }
   | { kind: 'delete'; snapshot: Snapshot; index: number }
   | { kind: 'output'; job: CrontabJob };
+
+const copyOf = ({ content }: Snapshot, index: number) => {
+  const job = parseCrontab(content).entries.filter(isJob)[index];
+  return job && { ...job, name: job.name ? `${job.name} (copy)` : '' };
+};
 
 /** Reloads regularly, so edits made to the file by hand show up. */
 export const App = () => {
@@ -47,9 +57,12 @@ export const App = () => {
 
   useEffect(() => {
     refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
+    const timer = setInterval(
+      refresh,
+      open?.kind === 'output' ? WATCH_MS : REFRESH_MS
+    );
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, open?.kind]);
 
   const perform = async (action: () => Promise<unknown>) => {
     setNotice(undefined);
@@ -73,6 +86,18 @@ export const App = () => {
         now={new Date()}
         actions={{
           add: () => withData((snapshot) => setOpen({ kind: 'job', snapshot })),
+          variables: () =>
+            withData((snapshot) => setOpen({ kind: 'variables', snapshot })),
+          history: () =>
+            withData((snapshot) => setOpen({ kind: 'history', snapshot })),
+          duplicate: (index) =>
+            withData((snapshot) =>
+              setOpen({
+                kind: 'job',
+                snapshot,
+                initial: copyOf(snapshot, index),
+              })
+            ),
           editFile: () =>
             withData((snapshot) => setOpen({ kind: 'file', snapshot })),
           edit: (index) =>
@@ -87,8 +112,15 @@ export const App = () => {
                 saveCrontab(togglePaused(content, index), version)
               )
             ),
+          // The output opens, so that the run can be followed.
           run: (index) =>
-            withData(({ version }) => perform(() => runJob(index, version))),
+            withData(({ content, version }) => {
+              const job = parseCrontab(content).entries.filter(isJob)[index];
+              perform(async () => {
+                await runJob(index, version);
+                if (job) setOpen({ kind: 'output', job });
+              });
+            }),
           output: (job) => setOpen({ kind: 'output', job }),
         }}
       />
@@ -96,7 +128,23 @@ export const App = () => {
         <JobDialog
           snapshot={open.snapshot}
           index={open.index}
+          initial={open.initial}
           timeZone={data?.scheduler.timeZone ?? 'UTC'}
+          onClose={close}
+        />
+      )}
+      {open?.kind === 'variables' && (
+        <VariablesDialog snapshot={open.snapshot} onClose={close} />
+      )}
+      {open?.kind === 'history' && (
+        <HistoryDialog
+          snapshot={open.snapshot}
+          onUpload={(content) =>
+            setOpen({
+              kind: 'file',
+              snapshot: { ...open.snapshot, content },
+            })
+          }
           onClose={close}
         />
       )}

@@ -30,12 +30,30 @@ const parseJson = (line: string): Record<string, unknown> => {
   }
 };
 
+const isJobOutput = (value: unknown): value is JobOutput =>
+  typeof value === 'object' &&
+  value !== null &&
+  'schedule' in value &&
+  typeof value.schedule === 'string' &&
+  'command' in value &&
+  typeof value.command === 'string' &&
+  'lines' in value &&
+  Array.isArray(value.lines);
+
 /**
  * Keeps the latest output of each job in memory. Jobs are told apart by their
  * schedule and command, so identical jobs share their output.
  */
-export const createJobLog = () => {
-  const jobs = new Map<string, JobOutput>();
+export const createJobLog = (saved?: unknown) => {
+  // Nothing is running yet, whatever was true when the output was saved.
+  const jobs = new Map<string, JobOutput>(
+    (Array.isArray(saved) ? saved : [])
+      .filter(isJobOutput)
+      .map((job) => [
+        JSON.stringify([job.schedule, job.command]),
+        { ...job, running: false },
+      ])
+  );
 
   const add = (
     { schedule, command }: JobId,

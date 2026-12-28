@@ -34,10 +34,9 @@ test('a job can be changed, paused, resumed, run and deleted', async ({
   expect(crontab.read()).toContain('# paused\n#@yearly echo new-report\n');
 
   await report.getByRole('button', { name: 'Resume' }).click();
-  await expect(report).toContainText('Active');
+  await expect(report).not.toContainText('Paused');
 
   await report.getByRole('button', { name: 'Run now' }).click();
-  await report.getByRole('button', { name: 'Output' }).click();
   await expect(page.getByRole('dialog')).toContainText(/\d new-report/);
   await page.keyboard.press('Escape');
 
