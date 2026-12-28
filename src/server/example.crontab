@@ -1,0 +1,11 @@
+# Example crontab in the format the UI reads and writes.
+TZ_NOTE="kept as is"
+
+# name: Router restart
+0 3 * * 1 node /data/dist/tasks/linksys_jnap_router_restart.js "192.168.2.1"
+# name: LED off
+# paused
+#0 18 * * * node /data/dist/tasks/linksys_jnap_router_led_off.js "192.168.2.1"
+
+@daily	node /data/dist/tasks/ssh_backup.js "myserver" "/backups" "/etc"
+*/30 * * * * * * echo "every thirty seconds"
