@@ -67,7 +67,7 @@ fi
 
 step 'accepts the file format the UI writes'
 docker exec -i "$name" sh -c 'cat > /tmp/example && supercronic -test /tmp/example' \
-  <"$(dirname "$0")/example.crontab"
+  <"$(dirname "$0")/../src/server/example.crontab"
 
 step 'picks up repeated atomic replacements'
 expect_job first

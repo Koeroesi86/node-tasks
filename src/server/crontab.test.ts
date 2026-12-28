@@ -3,10 +3,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { parseCrontab, serializeCrontab, type CrontabJob } from './crontab';
 
-const example = readFileSync(
-  join(__dirname, '../../test/example.crontab'),
-  'utf8'
-);
+const example = readFileSync(join(__dirname, 'example.crontab'), 'utf8');
 
 const jobs = (content: string) =>
   parseCrontab(content).entries.filter(
