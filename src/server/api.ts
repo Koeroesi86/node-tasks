@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'crypto';
+import { timingSafeEqual } from 'crypto';
 import { createServer, IncomingMessage, ServerResponse } from 'http';
 import type { CrontabStore } from './crontab-store';
 import type { SchedulerStatus } from './scheduler';
@@ -24,14 +24,14 @@ const failure = (status: number, error: string): Reply => ({
   body: { error },
 });
 
-const digest = (value: string) => createHash('sha256').update(value).digest();
-
-/** Compares digests so that timing does not reveal the credentials. */
-const isAuthorised = (request: IncomingMessage, expected: string) =>
-  timingSafeEqual(
-    digest(request.headers.authorization ?? ''),
-    digest(`Basic ${Buffer.from(expected).toString('base64')}`)
+/** Constant time, apart from revealing the length of the expected value. */
+const isAuthorised = (request: IncomingMessage, expected: string) => {
+  const given = Buffer.from(request.headers.authorization ?? '');
+  const wanted = Buffer.from(
+    `Basic ${Buffer.from(expected).toString('base64')}`
   );
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+};
 
 /**
  * Browsers attach basic auth to requests from other sites, so writes must prove
