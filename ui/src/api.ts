@@ -41,15 +41,15 @@ const write = (url: string, method: string, body: object) =>
 
 export const loadDashboard = async (): Promise<DashboardData> => {
   const [crontab, scheduler, output] = await Promise.all([
-    request('/api/crontab'),
-    request('/api/scheduler'),
-    request('/api/output'),
+    request('api/crontab'),
+    request('api/scheduler'),
+    request('api/output'),
   ]);
   return { ...crontab, scheduler, output };
 };
 
 export const saveCrontab = (content: string, version: string) =>
-  write('/api/crontab', 'PUT', { content, version });
+  write('api/crontab', 'PUT', { content, version });
 
 export const runJob = (job: number, version: string) =>
-  write('/api/run', 'POST', { job, version });
+  write('api/run', 'POST', { job, version });

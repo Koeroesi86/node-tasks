@@ -6,10 +6,35 @@ Schedule tasks with NodeJS
 
 Requires Docker with Compose. Credentials for the web UI are mandatory:
 
-    BASIC_AUTH_USER=<user> BASIC_AUTH_PWD=<password> docker-compose up
+    BASIC_AUTH_USER=<user> BASIC_AUTH_PWD=<password> docker compose up
 
-The UI is then available at <http://127.0.0.1:3000>. State is kept in the
-`crontab-ui-db` and `crontabs` named volumes.
+The UI is then available at <http://127.0.0.1:3000>. It lists, adds, edits,
+pauses and deletes jobs, runs one on demand and shows their latest output.
+
+### The crontab
+
+`/etc/crontabs/crontab`, kept in the `crontabs` volume, is the only store of
+jobs. The UI edits that file, and you can too. Names and paused jobs are
+comments:
+
+    # name: Router restart
+    0 3 * * 1 node /data/dist/tasks/linksys_jnap_router_restart.js "192.168.2.1"
+    # name: LED off
+    # paused
+    #0 18 * * * node /data/dist/tasks/linksys_jnap_router_led_off.js "192.168.2.1"
+
+Schedules are read by [supercronic](https://github.com/aptible/supercronic):
+five fields, or seven with seconds first and the year last, or shortcuts such as
+`@daily`. A change takes effect by itself, after running jobs have finished.
+
+To edit by hand, change a copy, check it, then move it into place, so that a
+half written file is never read:
+
+    docker compose exec webapp sh -c 'cp /etc/crontabs/crontab /tmp/new && vi /tmp/new'
+    docker compose exec webapp sh -c 'supercronic -test /tmp/new && cp /tmp/new /etc/crontabs/new && mv /etc/crontabs/new /etc/crontabs/crontab'
+
+If the file is invalid, no scheduled job runs until it is fixed. The UI shows
+why, and the container turns unhealthy.
 
 ### Environment variables
 
@@ -17,13 +42,12 @@ The UI is then available at <http://127.0.0.1:3000>. State is kept in the
 | --- | --- |
 | `BASIC_AUTH_USER`, `BASIC_AUTH_PWD` | Required. Web UI credentials. |
 | `TZ` | Time zone used by the cron jobs. |
+| `HOST`, `PORT` | Where the UI listens, `127.0.0.1:3000` by default. Compose sets `HOST=0.0.0.0` so the port can be published. |
 | `ROUTER_PASSWORD` | Router password used when the task's password argument is omitted or empty. |
 | `ROUTER_PASSWORD_FILE` | Path to a file (for example a mounted secret) holding the router password. |
 | `SSH_BACKUP_KEEP` | Number of archives the `ssh_backup` task keeps per host. Defaults to 14 when missing or invalid. |
 | `SSH_BACKUP_ON_FAILURE` | Optional shell command run when `ssh_backup` fails. Missing or blank does nothing. See below. |
 | `SSH_BACKUP_EXCLUDE` | Comma-separated `tar` exclude patterns for `ssh_backup`, for example `node_modules,*.log`. |
-
-The other `crontab-ui` variables (`BASE_URL`, `ENABLE_AUTOSAVE`, `SSL_CERT`, `SSL_KEY`) also apply.
 
 ### Backing up files from an SSH server
 
@@ -32,7 +56,7 @@ The `ssh_backup` task backs up paths from any host defined in your ssh config
 Compose mounts `~/.ssh` (override with `SSH_DIR`) read-only at
 `/home/node/.ssh` and keeps backups in the `ssh-backups` volume at `/backups`.
 
-Add a cron job in the UI:
+Add a job in the UI with this command:
 
     node /data/dist/tasks/ssh_backup.js "<ssh_config_host>" "/backups" "/etc" "/var/www"
 
@@ -78,22 +102,33 @@ below with the new ids.
 
 ### Security notes
 
-- `crontab-ui` can run arbitrary commands as root in the container. The compose
-  file publishes it on `127.0.0.1` only; put a VPN or an authenticating reverse
-  proxy in front of it before exposing it. See [SECURITY.md](SECURITY.md).
+- The UI can run any command in the container. The compose file publishes it on
+  `127.0.0.1` only; put a VPN or a reverse proxy with HTTPS in front of it before
+  exposing it. See [SECURITY.md](SECURITY.md).
+- A reverse proxy may serve it under a sub-path by removing that prefix; open the
+  address with a trailing slash. It must keep the `Host` header.
 - Prefer `ROUTER_PASSWORD` / `ROUTER_PASSWORD_FILE` over passing the router
-  password in the cron command line, where it is stored in the crontab-ui DB
-  and visible in `ps`.
+  password in the job command, where it is stored in the crontab.
 
-### Upgrading from a root-based image
+### Upgrading from crontab-ui
 
-The container now runs as the unprivileged `node` user (uid 1000). Named volumes
-created by earlier versions are owned by root, so fix their ownership once
-(the credentials are only needed because compose requires them):
+Before upgrading, note each job's name, schedule, command and whether it is
+paused. Names and paused jobs exist only in the `crontab-ui` database.
 
-    BASIC_AUTH_USER=x BASIC_AUTH_PWD=x docker compose run --rm --no-deps --user root --entrypoint chown webapp -R 1000:1000 /etc/crontabs /var/lib/crontab-ui
+- The jobs in the `crontabs` volume keep running after the upgrade, but show up
+  with the wrapper commands `crontab-ui` generated. In **Edit file**, replace
+  them with your own commands.
+- Job output is kept in memory only, for the latest 100 lines of each job, and
+  goes to `docker logs`. Redirect to a file in a job to keep more.
+- `crontab-ui`'s backups, import and export, mail and hooks are gone, as are
+  `SSL_CERT`, `SSL_KEY` (use a reverse proxy) and `BASE_URL`.
+- Once your jobs are back, the old `crontab-ui-db` volume can be removed.
 
-Then start the stack and save once in the UI to regenerate the crontab.
+If you are upgrading from an image that ran as root, the volume is owned by
+root, so fix that once (the credentials are only needed because compose
+requires them):
+
+    BASIC_AUTH_USER=x BASIC_AUTH_PWD=x docker compose run --rm --no-deps --user root --entrypoint chown webapp -R 1000:1000 /etc/crontabs
 
 ### Build & Test
 
@@ -122,10 +157,6 @@ For the container checks:
 
     docker build -t node-tasks:ci .
     test/container-smoke.sh node-tasks:ci
-
-To preview the new UI at <http://127.0.0.1:3001>:
-
-    BASIC_AUTH_USER=<user> BASIC_AUTH_PWD=<password> docker compose up --build ui
 
 To work on the UI, run the server (`node dist/server/index.js`, with the basic auth
 variables and `CRONTAB_FILE` set) and `npx vite ui` next to it.

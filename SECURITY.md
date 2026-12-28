@@ -12,7 +12,8 @@ Only the latest commit on `main` and the `latest` Docker image are supported.
 
 ## Deployment notes
 
-The bundled [crontab-ui](https://github.com/alseambusher/crontab-ui) can run
-arbitrary commands as root inside the container. Never expose it directly to an
-untrusted network: keep basic auth enabled, bind it to a loopback address, and
-put a VPN or an authenticating reverse proxy in front of it.
+The web UI can run any command inside the container, as the unprivileged user
+that owns the mounted ssh keys and backups. Never expose it directly to an
+untrusted network: bind it to a loopback address, and put a VPN or a reverse
+proxy with HTTPS in front of it. It has basic authentication but no limit on
+login attempts.

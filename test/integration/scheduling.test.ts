@@ -27,6 +27,22 @@ describe('scheduling with supercronic', () => {
     }
   });
 
+  it('keeps running with a comment-only or empty crontab', async () => {
+    server = await startServer();
+
+    for (const [content, word] of [
+      ['# nothing scheduled\n', 'after-comments'],
+      ['', 'after-empty'],
+    ] as const) {
+      replaceFile(server.file, content);
+      // Long enough for supercronic to have reloaded, and failed if it would.
+      await new Promise((done) => setTimeout(done, 2000));
+      await expect(server.healthy()).resolves.toBe(true);
+      expect((await server.save(everySecond(`echo ${word}`))).status).toBe(200);
+      await prints(`echo ${word}`, word);
+    }
+  });
+
   it('accepts every form of the example crontab', async () => {
     server = await startServer();
     const example = readFileSync(
