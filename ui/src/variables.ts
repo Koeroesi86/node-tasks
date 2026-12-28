@@ -10,7 +10,7 @@ export interface Variable {
   value: string;
 }
 
-const NAME = /^[A-Za-z_]\w*$/;
+export const NAME = /^[A-Za-z_]\w*$/;
 
 const nameOf = (entry: CrontabEntry) => Object.keys(crontabEnv([entry]))[0];
 
