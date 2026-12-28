@@ -22,6 +22,9 @@ beforeAll(async () => {
       readFileSync(candidate, 'utf8').startsWith('bad') ? 'bad line' : undefined
     ),
     status: () => ({ running, output: ['hello'] }),
+    assets: new Map([
+      ['/', { type: 'text/html', content: Buffer.from('<p>ui</p>') }],
+    ]),
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -81,6 +84,7 @@ describe('api', () => {
     expect((await call('/api/scheduler')).body).toEqual({
       running: true,
       output: ['hello'],
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
   });
 
@@ -131,6 +135,17 @@ describe('api', () => {
     expect((await save(body, { 'sec-fetch-site': 'same-origin' })).status).toBe(
       200
     );
+  });
+
+  it('serves the UI only with credentials', async () => {
+    const page = await fetch(`${url}/?from=bookmark`, {
+      headers: { authorization },
+    });
+    expect(await page.text()).toBe('<p>ui</p>');
+    expect(page.headers.get('content-security-policy')).toContain(
+      "frame-ancestors 'none'"
+    );
+    expect((await fetch(url)).status).toBe(401);
   });
 
   it('answers 404 elsewhere', async () => {

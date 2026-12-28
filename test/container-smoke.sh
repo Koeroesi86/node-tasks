@@ -152,6 +152,12 @@ save() {
 step 'server starts the scheduler'
 wait_for_status 200
 
+step 'server serves the UI behind the same credentials'
+page="$(curl -fsu u:p "$url")"
+asset="$(echo "$page" | grep -o 'assets/[^"]*\.js')"
+curl -fsu u:p "$url$asset" >/dev/null
+test "$(http_status "$url")" = 401
+
 step 'server saves a crontab that then runs'
 test "$(save "$(job api)")" = 200
 wait_for 'test -f /tmp/api'

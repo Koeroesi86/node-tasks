@@ -106,3 +106,6 @@ Container behaviour (scheduling, reload, persistence) needs Docker:
 
     docker build -t node-tasks:ci .
     test/container-smoke.sh node-tasks:ci
+
+To work on the UI, run the server (`node dist/server/index.js`, with the basic auth
+variables and `CRONTAB_FILE` set) and `npx vite ui` next to it.

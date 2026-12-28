@@ -1,0 +1,50 @@
+import { describe, expect, it } from '@jest/globals';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Dashboard, type DashboardProps } from './dashboard';
+
+const scheduler = { running: true, output: [], timeZone: 'UTC' };
+const now = new Date('2026-06-10T12:00:00Z');
+const render = (props: Partial<DashboardProps>) =>
+  renderToStaticMarkup(<Dashboard now={now} {...props} />);
+const show = (content: string) => render({ data: { content, scheduler } });
+
+describe('Dashboard', () => {
+  it('lists active and paused jobs', () => {
+    const html = show(
+      '# name: Restart\n0 3 * * 1 reboot-router\n# paused\n#@daily led-off\n'
+    );
+    expect(html).toContain('Restart');
+    expect(html).toContain('At 03:00, only on Monday');
+    expect(html).toContain('15 Jun 2026, 03:00');
+    expect(html).toContain('reboot-router');
+    expect(html).toContain('Unnamed job');
+    expect(html).toContain('Paused');
+    // Paused jobs have no next run.
+    expect(html).not.toContain('11 Jun 2026');
+  });
+
+  it('uses CRON_TZ over the container time zone', () => {
+    expect(show('CRON_TZ="Asia/Tokyo"\n0 3 * * * x\n')).toContain('Asia/Tokyo');
+  });
+
+  it('escapes what comes from the file', () => {
+    expect(show('* * * * * <script>\n')).not.toContain('<script>');
+  });
+
+  it('says when there are no jobs', () => {
+    expect(show('# nothing\n')).toContain('No jobs yet');
+  });
+
+  it('warns when the scheduler is down', () => {
+    const data = {
+      content: '',
+      scheduler: { ...scheduler, running: false, error: 'bad line 3' },
+    };
+    expect(render({ data })).toContain('bad line 3');
+  });
+
+  it('shows loading and failure states', () => {
+    expect(render({})).toContain('Loading');
+    expect(render({ error: 'Request failed (500)' })).toContain('(500)');
+  });
+});
