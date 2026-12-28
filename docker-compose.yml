@@ -44,7 +44,25 @@ services:
       # - SSL_CERT=
       # - SSL_KEY=
 
+  # Preview of the new UI, started only when named: docker compose up --build ui
+  # It has its own crontab, so the webapp's jobs are not touched or run twice.
+  ui:
+    profiles: [ui]
+    build:
+      context: .
+    command: ['node', '/data/dist/server/index.js']
+    volumes:
+      - crontabs-ui:/etc/crontabs
+    ports:
+      - '127.0.0.1:3001:3000'
+    environment:
+      - HOST=0.0.0.0
+      - TZ=Europe/Budapest
+      - BASIC_AUTH_USER=${BASIC_AUTH_USER:?Set BASIC_AUTH_USER}
+      - BASIC_AUTH_PWD=${BASIC_AUTH_PWD:?Set BASIC_AUTH_PWD}
+
 volumes:
   crontab-ui-db:
   crontabs:
+  crontabs-ui:
   ssh-backups:
