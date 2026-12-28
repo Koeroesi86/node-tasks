@@ -33,6 +33,8 @@ export default defineConfig({
   // One server and one crontab are shared by all tests.
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
+  // The page reloads every 5 seconds, so what a job does takes longer to show.
+  expect: { timeout: 15_000 },
   outputDir: join(__dirname, '.results'),
   use: {
     baseURL: URL,

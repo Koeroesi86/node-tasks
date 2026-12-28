@@ -38,13 +38,9 @@ test('the open page follows the file and the scheduler', async ({ page }) => {
   await expect(page.getByText('Scheduler running')).toBeVisible();
 
   crontab.write('not a crontab\n');
-  await expect(page.getByText('No jobs are running')).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.getByText('No jobs are running')).toBeVisible();
 
   crontab.write('# name: Repaired\n@daily true\n');
-  await expect(row(page, 'Repaired')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('No jobs are running')).toBeHidden({
-    timeout: 15_000,
-  });
+  await expect(row(page, 'Repaired')).toBeVisible();
+  await expect(page.getByText('No jobs are running')).toBeHidden();
 });
