@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'child_process';
+import { createInterface } from 'readline';
 
 export interface SchedulerStatus {
   running: boolean;
@@ -13,7 +14,9 @@ export interface SchedulerOptions {
   /** Resolves with the reason the crontab is invalid, or undefined. */
   validate: () => Promise<string | undefined>;
   retryMs?: number;
-  log?: (chunk: string) => void;
+  log?: (text: string) => void;
+  /** Turns a logged line into the text to show. */
+  read?: (line: string) => string;
 }
 
 export type Scheduler = ReturnType<typeof createScheduler>;
@@ -28,7 +31,8 @@ export const createScheduler = ({
   launch,
   validate,
   retryMs = 2000,
-  log = (chunk) => process.stderr.write(chunk),
+  log = (text) => process.stderr.write(text),
+  read = (line) => line,
 }: SchedulerOptions) => {
   let child: ChildProcess | undefined;
   let closed: Promise<void> = Promise.resolve();
@@ -37,11 +41,10 @@ export const createScheduler = ({
   let output: string[] = [];
   let stopping = false;
 
-  const collect = (chunk: Buffer) => {
-    log(chunk.toString());
-    output = output
-      .concat(chunk.toString().split('\n').filter(Boolean))
-      .slice(-OUTPUT_LINES);
+  const collect = (line: string) => {
+    const text = read(line);
+    log(`${text}\n`);
+    output = output.concat(text).slice(-OUTPUT_LINES);
   };
 
   const retry = () => {
@@ -58,11 +61,10 @@ export const createScheduler = ({
     const started = launch();
     child = started;
     error = undefined;
-    started.stdout?.on('data', collect);
-    started.stderr?.on('data', collect);
-    started.on('error', (reason) =>
-      collect(Buffer.from(`${reason.message}\n`))
-    );
+    [started.stdout, started.stderr].forEach((input) => {
+      if (input) createInterface({ input }).on('line', collect);
+    });
+    started.on('error', (reason) => collect(reason.message));
     closed = new Promise((done) => {
       started.once('close', (code) => {
         child = undefined;

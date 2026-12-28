@@ -1,3 +1,7 @@
+import type { JobOutput } from '../../src/server/job-log';
+
+export type { JobOutput };
+
 export interface SchedulerState {
   running: boolean;
   error?: string;
@@ -5,21 +9,47 @@ export interface SchedulerState {
   timeZone: string;
 }
 
-export interface DashboardData {
+export interface Snapshot {
   content: string;
-  scheduler: SchedulerState;
+  version: string;
 }
 
-const getJson = async <T>(url: string): Promise<T> => {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+export interface DashboardData extends Snapshot {
+  scheduler: SchedulerState;
+  output: JobOutput[];
+}
+
+const failureOf = async (response: Response) => {
+  const { error, status } = await response.json().catch(() => ({}));
+  if (status === 'conflict')
+    return 'The crontab changed in the meantime. Close this and try again.';
+  return error ?? `Request failed (${response.status})`;
+};
+
+const request = async (url: string, init?: RequestInit) => {
+  const response = await fetch(url, init);
+  if (!response.ok) throw new Error(await failureOf(response));
   return response.json();
 };
 
+const write = (url: string, method: string, body: object) =>
+  request(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
 export const loadDashboard = async (): Promise<DashboardData> => {
-  const [{ content }, scheduler] = await Promise.all([
-    getJson<{ content: string }>('/api/crontab'),
-    getJson<SchedulerState>('/api/scheduler'),
+  const [crontab, scheduler, output] = await Promise.all([
+    request('/api/crontab'),
+    request('/api/scheduler'),
+    request('/api/output'),
   ]);
-  return { content, scheduler };
+  return { ...crontab, scheduler, output };
 };
+
+export const saveCrontab = (content: string, version: string) =>
+  write('/api/crontab', 'PUT', { content, version });
+
+export const runJob = (job: number, version: string) =>
+  write('/api/run', 'POST', { job, version });

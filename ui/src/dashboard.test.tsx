@@ -4,9 +4,24 @@ import { Dashboard, type DashboardProps } from './dashboard';
 
 const scheduler = { running: true, output: [], timeZone: 'UTC' };
 const now = new Date('2026-06-10T12:00:00Z');
+const actions = {
+  add: () => undefined,
+  editFile: () => undefined,
+  edit: () => undefined,
+  toggle: () => undefined,
+  remove: () => undefined,
+  run: () => undefined,
+  output: () => undefined,
+};
 const render = (props: Partial<DashboardProps>) =>
-  renderToStaticMarkup(<Dashboard now={now} {...props} />);
-const show = (content: string) => render({ data: { content, scheduler } });
+  renderToStaticMarkup(<Dashboard now={now} actions={actions} {...props} />);
+const loaded = (content: string) => ({
+  content,
+  version: 'v',
+  scheduler,
+  output: [],
+});
+const show = (content: string) => render({ data: loaded(content) });
 
 describe('Dashboard', () => {
   it('lists active and paused jobs', () => {
@@ -23,6 +38,13 @@ describe('Dashboard', () => {
     expect(html).not.toContain('11 Jun 2026');
   });
 
+  it('offers the actions for each job', () => {
+    const html = show('# paused\n#@daily one\n');
+    ['Add job', 'Edit file', 'Run now', 'Output', 'Edit', 'Resume', 'Delete']
+      .map((label) => `>${label}</button>`)
+      .forEach((button) => expect(html).toContain(button));
+  });
+
   it('uses CRON_TZ over the container time zone', () => {
     expect(show('CRON_TZ="Asia/Tokyo"\n0 3 * * * x\n')).toContain('Asia/Tokyo');
   });
@@ -37,7 +59,7 @@ describe('Dashboard', () => {
 
   it('warns when the scheduler is down', () => {
     const data = {
-      content: '',
+      ...loaded(''),
       scheduler: { ...scheduler, running: false, error: 'bad line 3' },
     };
     expect(render({ data })).toContain('bad line 3');

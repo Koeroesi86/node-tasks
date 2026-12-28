@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'crypto';
 import { createServer, IncomingMessage, ServerResponse } from 'http';
+import { crontabEnv, isJob, parseCrontab, type CrontabJob } from './crontab';
 import type { CrontabStore } from './crontab-store';
+import type { JobOutput } from './job-log';
 import type { SchedulerStatus } from './scheduler';
 import type { Asset } from './static-assets';
 
@@ -9,6 +11,9 @@ export interface ApiOptions {
   password: string;
   store: CrontabStore;
   status: () => SchedulerStatus;
+  /** Starts a job now; false when it is already running. */
+  run: (job: CrontabJob, env: Record<string, string>) => boolean;
+  output: () => JobOutput[];
   /** The built UI, keyed by request path. */
   assets?: Map<string, Asset>;
 }
@@ -71,38 +76,70 @@ const readBody = (request: IncomingMessage) =>
     request.on('error', reject);
   });
 
-const parseSave = (body: string) => {
+class Refusal extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+/** The JSON body of a write, after checking that it may be accepted. */
+const readWrite = async (
+  request: IncomingMessage
+): Promise<Record<string, unknown>> => {
+  if (isCrossSite(request)) throw new Refusal(403, 'Cross-site request');
+  if (!request.headers['content-type']?.startsWith('application/json'))
+    throw new Refusal(415, 'Expected application/json');
+
+  const body = await readBody(request);
+  if (body === undefined) throw new Refusal(413, 'Body too large');
   try {
-    const { content, version } = JSON.parse(body) ?? {};
-    return typeof content === 'string' && typeof version === 'string'
-      ? { content, version }
-      : undefined;
+    return JSON.parse(body) ?? {};
   } catch {
-    return undefined;
+    throw new Refusal(400, 'Invalid JSON');
   }
 };
 
 const save = async (
   request: IncomingMessage,
-  store: CrontabStore
+  { store }: ApiOptions
 ): Promise<Reply> => {
-  if (isCrossSite(request)) return failure(403, 'Cross-site request');
-  if (!request.headers['content-type']?.startsWith('application/json'))
-    return failure(415, 'Expected application/json');
+  const { content, version } = await readWrite(request);
+  if (typeof content !== 'string' || typeof version !== 'string')
+    throw new Refusal(400, 'Expected content and version strings');
 
-  const body = await readBody(request);
-  if (body === undefined) return failure(413, 'Body too large');
-  const change = parseSave(body);
-  if (!change) return failure(400, 'Expected content and version strings');
-
-  const result = await store.save(change.content, change.version);
+  const result = await store.save(content, version);
   return { status: SAVE_STATUS[result.status], body: result };
+};
+
+/** Only jobs that are in the file can be run, picked by their position. */
+const runNow = async (
+  request: IncomingMessage,
+  { store, run }: ApiOptions
+): Promise<Reply> => {
+  const { job, version } = await readWrite(request);
+  if (typeof job !== 'number' || typeof version !== 'string')
+    throw new Refusal(400, 'Expected a job number and a version string');
+
+  const current = await store.read();
+  if (current.version !== version)
+    throw new Refusal(409, 'The crontab has changed');
+  const { entries } = parseCrontab(current.content);
+  const target = entries.filter(isJob)[job];
+  if (!target) throw new Refusal(404, 'No such job');
+  if (!run(target, crontabEnv(entries)))
+    throw new Refusal(409, 'The job is already running');
+
+  return { status: 202, body: {} };
 };
 
 const route = async (
   request: IncomingMessage,
-  { user, password, store, status, assets }: ApiOptions
+  options: ApiOptions
 ): Promise<Reply> => {
+  const { user, password, store, status, output, assets } = options;
   const endpoint = `${request.method} ${request.url}`;
   // Open for container health checks; it reveals nothing but up or down.
   if (endpoint === 'GET /api/health') {
@@ -116,7 +153,9 @@ const route = async (
     };
   if (endpoint === 'GET /api/crontab')
     return { status: 200, body: await store.read() };
-  if (endpoint === 'PUT /api/crontab') return save(request, store);
+  if (endpoint === 'PUT /api/crontab') return save(request, options);
+  if (endpoint === 'POST /api/run') return runNow(request, options);
+  if (endpoint === 'GET /api/output') return { status: 200, body: output() };
   if (endpoint === 'GET /api/scheduler') {
     // Schedules run in the container's time zone, not the browser's.
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
@@ -144,6 +183,8 @@ export const createApiServer = (options: ApiOptions) =>
   createServer((request, response) => {
     route(request, options)
       .catch((error: unknown) => {
+        if (error instanceof Refusal)
+          return failure(error.status, error.message);
         console.error(error);
         return failure(500, 'Internal error');
       })

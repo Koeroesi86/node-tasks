@@ -2,7 +2,7 @@ import { spawn } from 'child_process';
 import type { Validate } from './crontab-store';
 
 export const launchSupercronic = (file: string) => () =>
-  spawn('supercronic', ['-inotify', file], {
+  spawn('supercronic', ['-json', '-inotify', file], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 

@@ -132,3 +132,18 @@ export const serializeCrontab = ({ entries, finalNewline }: Crontab): string =>
       entry.type === 'job' ? formatJob(entry).join('\n') : entry.line
     )
     .join('\n') + (finalNewline ? '\n' : '');
+
+const ENV_VALUE = /^([^\s=]+)\s*=\s*(.*)$/;
+
+export const isJob = (entry: CrontabEntry): entry is CrontabJob =>
+  entry.type === 'job';
+
+/** The variables set in the file, which apply to every job. */
+export const crontabEnv = (entries: CrontabEntry[]): Record<string, string> =>
+  entries.reduce<Record<string, string>>((env, entry) => {
+    const text = entry.type === 'text' ? entry.line.trim() : '';
+    const match = text.startsWith('#') ? null : ENV_VALUE.exec(text);
+    if (!match) return env;
+    const [, key = '', value = ''] = match;
+    return { ...env, [key]: value.replace(/^(["'])(.*)\1$/, '$2') };
+  }, {});

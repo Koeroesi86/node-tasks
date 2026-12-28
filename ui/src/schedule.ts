@@ -53,3 +53,13 @@ export const nextRun = (
     return undefined;
   }
 };
+
+export const nextRuns = (
+  schedule: string,
+  timeZone: string,
+  from: Date,
+  count: number
+): Date[] => {
+  const next = count ? nextRun(schedule, timeZone, from) : undefined;
+  return next ? [next, ...nextRuns(schedule, timeZone, next, count - 1)] : [];
+};
