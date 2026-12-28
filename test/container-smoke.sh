@@ -124,4 +124,52 @@ step 'crontab-ui can install a schedule through the crontab shim'
 inside "echo '*/2 * * * * * * touch /tmp/shim' | crontab -"
 wait_for 'test -f /tmp/shim'
 
+# The new server, not yet the image's default command.
+docker rm -f "$name" >/dev/null
+docker run -d --name "$name" -p "127.0.0.1:$port:3000" \
+  -v "$volume:/etc/crontabs" \
+  -e HOST=0.0.0.0 -e BASIC_AUTH_USER=u -e BASIC_AUTH_PWD=p \
+  "$image" node /data/dist/server/index.js >/dev/null
+
+http_status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+
+wait_for_status() {
+  for _ in $(seq 30); do
+    [ "$(http_status "${url}api/health")" = "$1" ] && return 0
+    sleep 1
+  done
+  echo "health never answered $1" >&2
+  return 1
+}
+
+# Saves a one line crontab through the API and prints the HTTP status.
+save() {
+  version="$(curl -fsu u:p "${url}api/crontab" | sed 's/.*"version":"\([0-9a-f]*\)".*/\1/')"
+  http_status -u u:p -X PUT -H 'Content-Type: application/json' \
+    -d "{\"content\":\"$1\\n\",\"version\":\"$version\"}" "${url}api/crontab"
+}
+
+step 'server starts the scheduler'
+wait_for_status 200
+
+step 'server saves a crontab that then runs'
+test "$(save "$(job api)")" = 200
+wait_for 'test -f /tmp/api'
+
+step 'server rejects an invalid crontab and keeps the old one'
+test "$(save 'not a crontab')" = 422
+inside "grep -q /tmp/api $crontab"
+test "$(http_status "${url}api/health")" = 200
+
+step 'server reports a broken hand edit and recovers once fixed'
+echo 'not a crontab' | install_crontab
+wait_for_status 503
+job repaired | install_crontab
+wait_for_status 200
+wait_for 'test -f /tmp/repaired'
+
+step 'server stops cleanly'
+docker stop "$name" >/dev/null
+test "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0
+
 echo 'all container checks passed'
