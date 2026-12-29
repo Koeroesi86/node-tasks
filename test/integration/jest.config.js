@@ -5,6 +5,6 @@ module.exports = {
   testEnvironment: 'node',
   testTimeout: 30_000,
   transform: {
-    '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/../tsconfig.json' }],
+    '^.+\\.ts$': ['@swc/jest'],
   },
 };

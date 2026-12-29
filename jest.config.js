@@ -5,8 +5,21 @@
 
 process.env.NODE_ENV = 'test';
 
+// SWC only strips the types; `npm run test:types` checks them.
+const transform = {
+  '^.+\\.tsx?$': [
+    '@swc/jest',
+    {
+      jsc: {
+        parser: { syntax: 'typescript', tsx: true },
+        transform: { react: { runtime: 'automatic' } },
+      },
+    },
+  ],
+};
+
 const shared = {
-  preset: 'ts-jest',
+  transform,
   clearMocks: true,
   injectGlobals: true,
   testEnvironment: 'node',
@@ -22,9 +35,6 @@ const config = {
       displayName: 'ui',
       rootDir: './ui/src',
       moduleNameMapper: { '^@/(.*)$': '<rootDir>/$1' },
-      transform: {
-        '^.+\\.tsx?$': ['ts-jest', { tsconfig: './ui/tsconfig.jest.json' }],
-      },
     },
   ],
 };
