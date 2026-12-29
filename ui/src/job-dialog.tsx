@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
+import type { ComponentProps } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { isJob, parseCrontab } from '../../src/server/crontab';
 import { saveCrontab, type Snapshot } from './api';
@@ -14,6 +15,7 @@ import {
 } from './components/ui/dialog';
 import { Input } from './components/ui/input';
 import { Label } from './components/ui/label';
+import { CommandInput } from './command-input';
 import { Problem } from './dashboard';
 import { saveJob, type JobFields } from './edit-crontab';
 import { joinCommand, splitCommand, type JobCommand } from './job-command';
@@ -36,10 +38,29 @@ interface JobDialogProps {
   onClose: () => void;
 }
 
+const ScheduleInput = (props: ComponentProps<typeof Input>) => (
+  <Input className="font-mono" {...props} />
+);
+
 const TEXT_FIELDS = [
-  { name: 'name', label: 'Name (optional)', placeholder: 'Router restart' },
-  { name: 'schedule', label: 'Schedule', placeholder: '0 3 * * 1' },
-  { name: 'command', label: 'Command', placeholder: 'node task.js' },
+  {
+    name: 'name',
+    Field: Input,
+    label: 'Name (optional)',
+    placeholder: 'Router restart',
+  },
+  {
+    name: 'schedule',
+    Field: ScheduleInput,
+    label: 'Schedule',
+    placeholder: '0 3 * * 1',
+  },
+  {
+    name: 'command',
+    Field: CommandInput,
+    label: 'Command',
+    placeholder: 'node task.js',
+  },
 ] as const;
 
 const emptyJob = {
@@ -74,20 +95,22 @@ export const JobDialog = ({
     .map((date) => formatDate(date, zone))
     .join(' · ');
 
-  const onSubmit = handleSubmit(({ variables, command, ...fields }) =>
-    submit(async () =>
-      saveCrontab(
-        saveJob(
-          snapshot.content,
-          {
-            ...fields,
-            command: joinCommand({ variables, command }, start.command),
-          },
-          index
-        ),
-        snapshot.version
-      )
-    )
+  const onSubmit = handleSubmit(({ variables, command, ...rest }) =>
+    submit(async () => {
+      const fields = {
+        ...rest,
+        command: joinCommand({ variables, command }, start.command),
+      };
+      const id = { schedule: fields.schedule, command: fields.command };
+      return saveCrontab(
+        saveJob(snapshot.content, fields, index),
+        snapshot.version,
+        job && {
+          from: { schedule: job.schedule, command: job.command },
+          to: id,
+        }
+      );
+    })
   );
 
   return (
@@ -125,7 +148,7 @@ export const JobDialog = ({
               </SelectField>
             </div>
           )}
-          {TEXT_FIELDS.map(({ name, label, placeholder }) => (
+          {TEXT_FIELDS.map(({ name, label, placeholder, Field }) => (
             <div key={name} className="space-y-2">
               {name === 'schedule' && (
                 <SchedulePicker
@@ -138,12 +161,11 @@ export const JobDialog = ({
                 />
               )}
               <Label htmlFor={name}>{label}</Label>
-              <Input
+              <Field
                 id={name}
                 placeholder={placeholder}
                 aria-invalid={Boolean(formState.errors[name])}
                 autoComplete="off"
-                className={name === 'name' ? undefined : 'font-mono'}
                 {...register(name)}
               />
               {formState.errors[name] && (

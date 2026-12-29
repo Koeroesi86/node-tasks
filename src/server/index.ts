@@ -48,6 +48,7 @@ import { launchSupercronic, validateWithSupercronic } from './supercronic';
     status: scheduler.status,
     run: runner.run,
     output: jobLog.all,
+    move: jobLog.move,
     assets: await loadAssets(join(__dirname, '../ui')),
   });
 

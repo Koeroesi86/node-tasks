@@ -3,7 +3,7 @@ import { createServer, IncomingMessage, ServerResponse } from 'http';
 import { crontabEnv, isJob, parseCrontab, type CrontabJob } from './crontab';
 import type { CrontabStore } from './crontab-store';
 import type { History } from './history';
-import type { JobOutput } from './job-log';
+import type { JobId, JobOutput } from './job-log';
 import type { SchedulerStatus } from './scheduler';
 import type { Asset } from './static-assets';
 
@@ -15,6 +15,8 @@ export interface ApiOptions {
   /** Starts a job now; false when it is already running. */
   run: (job: CrontabJob, env: Record<string, string>) => boolean;
   output: () => JobOutput[];
+  /** Keeps the output of a job that was edited. */
+  move: (from: JobId, to: JobId) => void;
   history: Pick<History, 'list' | 'read'>;
   /** The built UI, keyed by request path. */
   assets?: Map<string, Asset>;
@@ -104,15 +106,42 @@ const readWrite = async (
   }
 };
 
+const isJobId = (value: unknown): value is JobId =>
+  typeof value === 'object' &&
+  value !== null &&
+  'schedule' in value &&
+  typeof value.schedule === 'string' &&
+  'command' in value &&
+  typeof value.command === 'string';
+
+/**
+ * Moves output only when the saved file really replaced one job with the other;
+ * an identical job still under the old name keeps it.
+ */
+const moveOutput = (
+  content: string,
+  moved: unknown,
+  move: ApiOptions['move']
+) => {
+  const { from, to } = Object(moved);
+  if (!isJobId(from) || !isJobId(to)) return;
+
+  const jobs = parseCrontab(content).entries.filter(isJob);
+  const has = ({ schedule, command }: JobId) =>
+    jobs.some((job) => job.schedule === schedule && job.command === command);
+  if (!has(from) && has(to)) move(from, to);
+};
+
 const save = async (
   request: IncomingMessage,
-  { store }: ApiOptions
+  { store, move }: ApiOptions
 ): Promise<Reply> => {
-  const { content, version } = await readWrite(request);
+  const { content, version, moved } = await readWrite(request);
   if (typeof content !== 'string' || typeof version !== 'string')
     throw new Refusal(400, 'Expected content and version strings');
 
   const result = await store.save(content, version);
+  if (result.status === 'saved') moveOutput(content, moved, move);
   return { status: SAVE_STATUS[result.status], body: result };
 };
 

@@ -133,6 +133,8 @@ paused. Names and paused jobs exist only in the `crontab-ui` database.
   them with your own commands.
 - The latest 100 lines of output are kept for each job, and everything goes to
   `docker logs`. Redirect to a file in a job to keep more.
+- Output stays with a job when you change its schedule or command in the job
+  form, but not when you change the file in any other way.
 - `crontab-ui`'s database backups become the version history. Its mail and hooks
   are gone, as are
   `SSL_CERT`, `SSL_KEY` (use a reverse proxy) and `BASE_URL`.

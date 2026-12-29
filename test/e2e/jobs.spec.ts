@@ -48,3 +48,27 @@ test('a job can be changed, paused, resumed, run and deleted', async ({
   await expect(page.getByText('No jobs yet.')).toBeVisible();
   expect(crontab.read()).toBe('# keep me\n');
 });
+
+test('editing a job keeps its output, in a wrapping command field', async ({
+  page,
+}) => {
+  crontab.write('# name: Keeper\n@yearly echo before-the-edit\n');
+  await page.goto('/');
+  const keeper = row(page, 'Keeper');
+  await keeper.getByRole('button', { name: 'Run now' }).click();
+  await expect(page.getByRole('dialog')).toContainText('job succeeded');
+  await page.keyboard.press('Escape');
+
+  await keeper.getByRole('button', { name: 'Edit' }).click();
+  const command = page.getByLabel('Command');
+  const oneLine = (await command.boundingBox())?.height ?? 0;
+  await command.fill(`echo ${'a-long-argument '.repeat(12)}`);
+  expect((await command.boundingBox())?.height).toBeGreaterThan(oneLine);
+  // Enter saves; a crontab command cannot hold a line break.
+  await command.press('Enter');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(crontab.read()).toMatch(/^@yearly echo (a-long-argument ?){12}$/m);
+
+  await keeper.getByRole('button', { name: 'Output' }).click();
+  await expect(page.getByRole('dialog')).toContainText(/\d before-the-edit/);
+});

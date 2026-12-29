@@ -49,6 +49,17 @@ describe('writes', () => {
     });
   });
 
+  it('tells which job was edited', async () => {
+    const fetch = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => respond({}));
+    const id = { schedule: '@daily', command: 'a' };
+
+    await saveCrontab('x', 'v', { from: id, to: id });
+
+    expect(fetch.mock.calls[0]?.[1]?.body).toContain('"moved":{"from"');
+  });
+
   it.each([
     [{ status: 'invalid', error: 'bad line' }, 422, 'bad line'],
     [{ status: 'conflict' }, 409, 'changed in the meantime'],

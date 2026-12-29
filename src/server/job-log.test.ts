@@ -89,3 +89,50 @@ describe('restoring output', () => {
     }
   );
 });
+
+describe('moving the output of an edited job', () => {
+  const edited = { schedule: '@hourly', command: 'backup --all' };
+  const texts = (log: ReturnType<typeof createJobLog>) =>
+    log.all().map(({ command, lines }) => [command, lines.map((l) => l.text)]);
+
+  it('takes the output along', () => {
+    const log = createJobLog();
+    log.add(job, 'stdout', 'old line');
+    log.move(job, edited);
+    expect(texts(log)).toEqual([['backup --all', ['old line']]]);
+  });
+
+  it('follows a run that was still going, until it ends', () => {
+    const log = createJobLog();
+    log.ingest(line({ msg: 'starting' }));
+    log.move(job, edited);
+    log.ingest(line({ msg: 'late', channel: 'stdout' }));
+    log.ingest(line({ msg: 'job succeeded' }));
+
+    expect(texts(log)).toEqual([
+      ['backup --all', ['starting', 'late', 'job succeeded']],
+    ]);
+    expect(log.all()[0]?.running).toBe(false);
+
+    // A later job that looks like the old one is its own.
+    log.add(job, 'stdout', 'another');
+    expect(texts(log)).toContainEqual(['backup', ['another']]);
+  });
+
+  it('can be moved back while running', () => {
+    const log = createJobLog();
+    log.ingest(line({ msg: 'starting' }));
+    log.move(job, edited);
+    log.move(edited, job);
+    log.ingest(line({ msg: 'job succeeded' }));
+    expect(texts(log)).toEqual([['backup', ['starting', 'job succeeded']]]);
+  });
+
+  it('merges with output already there, in time order', () => {
+    const log = createJobLog();
+    log.add(edited, 'stdout', 'second', '2026-01-02T00:00:00Z');
+    log.add(job, 'stdout', 'first', '2026-01-01T00:00:00Z');
+    log.move(job, edited);
+    expect(texts(log)).toEqual([['backup --all', ['first', 'second']]]);
+  });
+});

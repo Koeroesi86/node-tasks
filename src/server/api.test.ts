@@ -12,6 +12,7 @@ const authorization = `Basic ${Buffer.from('user:pa:ss').toString('base64')}`;
 let running = true;
 let busy = false;
 const started: unknown[] = [];
+const moves: string[] = [];
 let server: Server;
 let url: string;
 
@@ -30,6 +31,7 @@ beforeAll(async () => {
       return true;
     },
     output: () => [],
+    move: (from, to) => moves.push(`${from.command}>${to.command}`),
     history: {
       list: async () => [{ id: 'a', time: 'b' }],
       read: async (id) => (id === 'a' ? 'earlier\n' : undefined),
@@ -147,6 +149,27 @@ describe('api', () => {
     expect((await save(body, { 'sec-fetch-site': 'same-origin' })).status).toBe(
       200
     );
+  });
+
+  it('moves output only for a job that was saved as edited', async () => {
+    const id = (command: string) => ({ schedule: '@daily', command });
+    const put = async (content: string, from: string, to: string) => {
+      const moved = { from: id(from), to: id(to) };
+      await save({ content, version: await version(), moved });
+    };
+
+    await put('bad', 'a', 'b');
+    await put('@daily a\n@daily b\n', 'a', 'b');
+    await put('@daily a\n', 'a', 'missing');
+    await save({
+      content: '@daily b\n',
+      version: await version(),
+      moved: 'nonsense',
+    });
+    expect(moves).toEqual([]);
+
+    await put('@daily c\n', 'b', 'c');
+    expect(moves).toEqual(['b>c']);
   });
 
   it('runs a job of the current file', async () => {
