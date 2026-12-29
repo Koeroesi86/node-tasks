@@ -5,7 +5,9 @@ const respond = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 describe('loadDashboard', () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   it('combines the crontab, scheduler status and job output', async () => {
     const scheduler = { running: true, output: [], timeZone: 'UTC' };
@@ -33,7 +35,9 @@ describe('loadDashboard', () => {
 });
 
 describe('writes', () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   it('sends the version along', async () => {
     const fetch = jest
