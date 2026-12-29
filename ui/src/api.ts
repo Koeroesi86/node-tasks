@@ -48,8 +48,14 @@ export const loadDashboard = async (): Promise<DashboardData> => {
   return { ...crontab, scheduler, output };
 };
 
-export const saveCrontab = (content: string, version: string) =>
-  write('api/crontab', 'PUT', { content, version });
+type JobId = Pick<JobOutput, 'schedule' | 'command'>;
+
+/** `moved` names a job that was edited, so that its output follows it. */
+export const saveCrontab = (
+  content: string,
+  version: string,
+  moved?: { from: JobId; to: JobId }
+) => write('api/crontab', 'PUT', { content, version, moved });
 
 export const runJob = (job: number, version: string) =>
   write('api/run', 'POST', { job, version });

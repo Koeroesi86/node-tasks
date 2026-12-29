@@ -13,7 +13,7 @@ export interface JobOutput {
   lines: OutputLine[];
 }
 
-type JobId = Pick<JobOutput, 'schedule' | 'command'>;
+export type JobId = Pick<JobOutput, 'schedule' | 'command'>;
 
 export type JobLog = ReturnType<typeof createJobLog>;
 
@@ -21,6 +21,9 @@ const MAX_LINES = 100;
 const MAX_LENGTH = 2000;
 const MAX_JOBS = 200;
 const FINISHED = /^(job succeeded|error running command)/;
+
+const keyOf = ({ schedule, command }: JobId) =>
+  JSON.stringify([schedule, command]);
 
 const parseJson = (line: string): Record<string, unknown> => {
   try {
@@ -55,13 +58,18 @@ export const createJobLog = (saved?: unknown) => {
       ])
   );
 
+  /** Where the rest of a run goes, for jobs edited while they were running. */
+  const aliases = new Map<string, JobId>();
+
   const add = (
-    { schedule, command }: JobId,
+    id: JobId,
     stream: OutputStream,
     text: string,
     time = new Date().toISOString()
   ) => {
-    const key = JSON.stringify([schedule, command]);
+    const alias = aliases.get(keyOf(id));
+    const { schedule, command } = alias ?? id;
+    const key = keyOf({ schedule, command });
     const job = jobs.get(key) ?? {
       schedule,
       command,
@@ -69,6 +77,8 @@ export const createJobLog = (saved?: unknown) => {
       lines: [],
     };
     const isStatus = stream === 'status';
+    // The old run is over, so its schedule and command are free again.
+    if (isStatus && FINISHED.test(text)) aliases.delete(keyOf(id));
     // Re-inserted, so that the job quiet for longest is the first to be dropped.
     jobs.delete(key);
     jobs.set(key, {
@@ -106,5 +116,28 @@ export const createJobLog = (saved?: unknown) => {
       .join(' ');
   };
 
-  return { add, ingest, all: () => Array.from(jobs.values()) };
+  /** Gives the output of an edited job to what it has become. */
+  const move = (from: JobId, to: JobId) => {
+    const source = jobs.get(keyOf(from));
+    aliases.delete(keyOf(to));
+    aliases.forEach((target, key) => {
+      if (keyOf(target) === keyOf(from)) aliases.set(key, to);
+    });
+    if (!source) return;
+
+    const target = jobs.get(keyOf(to));
+    jobs.delete(keyOf(from));
+    jobs.set(keyOf(to), {
+      schedule: to.schedule,
+      command: to.command,
+      running: source.running || Boolean(target?.running),
+      lines: source.lines
+        .concat(target?.lines ?? [])
+        .sort((a, b) => a.time.localeCompare(b.time))
+        .slice(-MAX_LINES),
+    });
+    if (source.running) aliases.set(keyOf(from), to);
+  };
+
+  return { add, ingest, move, all: () => Array.from(jobs.values()) };
 };
